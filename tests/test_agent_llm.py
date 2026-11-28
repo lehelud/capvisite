@@ -109,6 +109,39 @@ def test_agent_recherche_outil_puis_synthese(monkeypatch):
     assert noms == set(agent.OUTILS["RECHERCHER"])  # seuls les outils de l'intention
 
 
+def test_agent_ne_rejoue_pas_un_appel_identique_et_synthetise_si_reponse_vide(monkeypatch):
+    # Cas observé en ligne : le modèle relance trois fois la même recherche puis répond vide.
+    meme = {"id": "t", "name": "search_portefeuille", "arguments": {"statut": ["client"]}}
+    script(
+        monkeypatch,
+        [
+            llm.LLMResponse(None, [dict(meme, id="t1")]),
+            llm.LLMResponse(None, [dict(meme, id="t2")]),
+            llm.LLMResponse(None, [dict(meme, id="t3")]),
+            llm.LLMResponse(""),
+        ],
+    )
+    executions = []
+    monkeypatch.setitem(
+        registry.FONCTIONS,
+        "search_portefeuille",
+        lambda id_ca, **k: (
+            executions.append(k)
+            or {
+                "count": 2,
+                "lignes": [
+                    {"raison_sociale": "A", "commune": "VANNES", "siren": "x"},
+                    {"raison_sociale": "B", "commune": "AURAY"},
+                ],
+            }
+        ),
+    )
+    evts = list(agent.run(agent.Session("CA01", "s1"), "Quels clients ?"))
+    assert len(executions) == 1  # exécuté une seule fois
+    assert sum(e["type"] == "outil" for e in evts) == 1
+    assert evts[-2]["type"] == "reponse" and evts[-2]["texte"].startswith("2 compte(s) trouvé(s) : A (VANNES)")
+
+
 def test_agent_sans_llm_si_fonction_non_disponible(monkeypatch):
     appels = script(monkeypatch, [])
     evts = list(agent.run(agent.Session("CA01", "s1"), "Prépare ma tournée de demain"))

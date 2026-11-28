@@ -96,7 +96,36 @@ def pour_llm(sortie: dict) -> str:
             s[cle] = [_sans_coord(r) for r in lignes[: config.MAX_LIGNES_OUTIL_LLM]]
             if len(lignes) > config.MAX_LIGNES_OUTIL_LLM:
                 s[f"{cle}_non_montrees"] = len(lignes) - config.MAX_LIGNES_OUTIL_LLM
-    texte = json.dumps(s, ensure_ascii=False, separators=(",", ":"), default=str)
+
+    # Trop long : on retire des lignes (jamais de coupe au milieu du JSON, que le modèle ne saurait pas relire).
+    def dumps() -> str:
+        return json.dumps(s, ensure_ascii=False, separators=(",", ":"), default=str)
+
+    texte = dumps()
+    for cle in ("lignes", "etablissements", "interactions", "contrats"):
+        while len(texte) > config.MAX_SORTIE_OUTIL and isinstance(s.get(cle), list) and s[cle]:
+            s[cle].pop()
+            s[f"{cle}_non_montrees"] = s.get(f"{cle}_non_montrees", 0) + 1
+            texte = dumps()
     if len(texte) > config.MAX_SORTIE_OUTIL:
-        texte = texte[: config.MAX_SORTIE_OUTIL] + "…(tronqué)"
+        # Dernier recours : on raccourcit les longues chaînes, le JSON reste valide.
+        s = {k: (v[:200] + "…" if isinstance(v, str) and len(v) > 200 else v) for k, v in s.items()}
+        texte = dumps()
     return texte
+
+
+def synthese(sortie: dict | None) -> str:
+    """Synthèse déterministe d'une sortie d'outil, utilisée quand le LLM ne rédige pas de réponse.
+    Ne reprend que ce que l'outil a renvoyé (aucun chiffre calculé ici)."""
+    if not sortie or sortie.get("error"):
+        return "Je n'ai pas pu obtenir de résultat exploitable. Reformulez la demande, par exemple avec une commune ou un secteur."
+    lignes = sortie.get("lignes") or []
+    total = sortie.get("count", len(lignes))
+    if not lignes:
+        return "Aucun compte ne correspond à cette demande dans votre portefeuille."
+    noms = [f"{r.get('raison_sociale')} ({r.get('commune')})" for r in lignes[:5] if r.get("raison_sociale")]
+    suite = f" et {total - len(noms)} autre(s)" if isinstance(total, int) and total > len(noms) else ""
+    return (
+        f"{total} compte(s) trouvé(s) : {', '.join(noms)}{suite}. "
+        "Le détail (échéances, contrats, distances estimées) est sur la carte et dans la feuille de route."
+    )

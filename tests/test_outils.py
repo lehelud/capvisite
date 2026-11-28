@@ -134,8 +134,27 @@ def test_pour_llm_compacte():
         "sql": "SELECT …",
         "lignes": [{"raison_sociale": f"E{i}", "lat": 1.0, "lon": 2.0, "x": None} for i in range(40)],
     }
+    d = json.loads(registry.pour_llm(sortie))
+    assert len(d["lignes"]) == config.MAX_LIGNES_OUTIL_LLM and "lat" not in d["lignes"][0] and "sql" not in d
+    assert d["lignes_non_montrees"] == 40 - config.MAX_LIGNES_OUTIL_LLM
+
+
+def test_pour_llm_reste_du_json_valide_quand_trop_long():
+    longue = "X" * 400
+    sortie = {"count": 12, "lignes": [{"raison_sociale": f"{longue}{i}", "commune": "VANNES"} for i in range(12)]}
     texte = registry.pour_llm(sortie)
-    assert len(texte) <= config.MAX_SORTIE_OUTIL + 20
-    d = json.loads(texte) if not texte.endswith("…(tronqué)") else None
-    if d:
-        assert len(d["lignes"]) == config.MAX_LIGNES_OUTIL_LLM and "lat" not in d["lignes"][0] and "sql" not in d
+    d = json.loads(texte)  # jamais coupé au milieu
+    assert len(texte) <= config.MAX_SORTIE_OUTIL
+    assert len(d["lignes"]) < 12 and d["lignes_non_montrees"] == 12 - len(d["lignes"])
+
+
+def test_synthese_deterministe():
+    s = registry.synthese(
+        {
+            "count": 7,
+            "lignes": [{"raison_sociale": "A", "commune": "VANNES"}, {"raison_sociale": "B", "commune": "AURAY"}],
+        }
+    )
+    assert s.startswith("7 compte(s) trouvé(s) : A (VANNES), B (AURAY) et 5 autre(s)")
+    assert "Aucun compte" in registry.synthese({"count": 0, "lignes": []})
+    assert "pas pu" in registry.synthese(None)

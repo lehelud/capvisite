@@ -124,6 +124,8 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
     ]
 
     texte = None
+    derniere_sortie: dict | None = None
+    deja_appeles: set[str] = set()  # appels d'outil identiques (même nom, mêmes arguments) : jamais rejoués
     for etape in range(config.AGENT_MAX_ETAPES):
         if time.time() > echeance:
             texte = "Délai dépassé avant d'avoir une réponse fiable. Reformulez une demande plus ciblée."
@@ -145,9 +147,8 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
             yield fin()
             return
         except llm_garde.BudgetDepasse:
-            texte = (
-                "Budget de calcul de cette demande atteint : voici les résultats trouvés jusqu'ici "
-                "(affichés sur la carte). Affinez la demande pour une synthèse."
+            texte = "(Budget de calcul de la démonstration atteint, synthèse automatique.) " + registry.synthese(
+                derniere_sortie
             )
             break
         except Exception as e:  # noqa: BLE001
@@ -173,6 +174,22 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
             }
         )
         for c in resp.tool_calls:
+            signature = c["name"] + json.dumps(c["arguments"], ensure_ascii=False, sort_keys=True)
+            if signature in deja_appeles:
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": c["id"],
+                        "content": json.dumps(
+                            {
+                                "note": "Appel identique déjà exécuté : son résultat est plus haut. Rédige maintenant la réponse."
+                            },
+                            ensure_ascii=False,
+                        ),
+                    }
+                )
+                continue
+            deja_appeles.add(signature)
             yield _evt("statut", texte=f"Outil {c['name']}…")
             sortie = (
                 registry.call(c["name"], c["arguments"], session.id_ca)
@@ -189,9 +206,12 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
             )
             if sortie.get("lignes"):
                 yield _evt("resultats", lignes=sortie["lignes"], count=sortie.get("count"))
+            if not sortie.get("error"):
+                derniere_sortie = sortie
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": registry.pour_llm(sortie)})
 
-    if texte is None:
-        texte = "Nombre maximal d'étapes atteint : voici les résultats trouvés (affichés sur la carte)."
+    if not (texte or "").strip():
+        # Étapes épuisées ou réponse vide du modèle : synthèse déterministe à partir du dernier résultat d'outil.
+        texte = registry.synthese(derniere_sortie)
     yield _evt("reponse", texte=normaliser(texte).strip())
     yield fin()
