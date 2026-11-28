@@ -83,6 +83,22 @@ def test_search_signale_nn_et_homonymes(monkeypatch):
     assert out["homonymes"][0]["communes"] == ["Vannes", "Quimper"]
 
 
+def test_filtre_effectif_repartit_les_non_renseignes(monkeypatch):
+    # Cas observé : 12 comptes trouvés, 9 à effectif non renseigné, le LLM n'en annonçait que 3.
+    lignes = [
+        {"raison_sociale": f"E{i}", "total": 12, "total_effectif_non_renseigne": 9, "effectif_non_renseigne": i >= 3}
+        for i in range(12)
+    ]
+    monkeypatch.setattr(db, "lire", lambda *a, **k: lignes)
+    out = portefeuille.search_portefeuille("CA04", statut=["prospect"], effectif_min=50, temps_max_min=30)
+    assert out["repartition_effectif"] == {"dans_la_tranche_demandee": 3, "effectif_non_renseigne_a_verifier": 9}
+    assert len(out["effectif_non_renseigne"]) == 9
+    sql, _, _ = portefeuille.construire_recherche({"effectif_min": 50}, "CA04")
+    assert "FILTER (WHERE x.effectif_estime_entreprise IS NULL) OVER ()" in sql
+    # Sans filtre d'effectif, pas de répartition.
+    assert "repartition_effectif" not in portefeuille.search_portefeuille("CA04", statut=["prospect"])
+
+
 def test_fiche_compte_autre_ca_invisible(monkeypatch):
     monkeypatch.setattr(db, "lire", lambda *a, **k: [])
     out = portefeuille.get_fiche_entreprise("CA01", siren="123456789")

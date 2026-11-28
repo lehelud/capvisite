@@ -180,7 +180,8 @@ def construire_recherche(f: dict, id_ca: str) -> tuple[str, list[Any], str | Non
     requete = (
         f"SELECT x.*, round({dist}::numeric, 1) AS km_vol_oiseau, round({minutes}::numeric) AS minutes_estimees,\n"
         f"       (x.effectif_estime_entreprise IS NULL) AS effectif_non_renseigne,\n"
-        f"       count(*) OVER () AS total\n"
+        f"       count(*) OVER () AS total,\n"
+        f"       count(*) FILTER (WHERE x.effectif_estime_entreprise IS NULL) OVER () AS total_effectif_non_renseigne\n"
         f"FROM {vue} x CROSS JOIN agent.ca ca\n"
         + (f"WHERE {chr(10) + '  AND '.join(where)}\n" if where else "")
         + f"ORDER BY {tri}\nLIMIT {limite}"
@@ -206,6 +207,14 @@ def search_portefeuille(id_ca: str, **filtres: Any) -> dict:
         "source": config.SOURCE_MIXTE if filtres.get("statut") != "prospect_froid" else db.source_sirene(),
         "moteur_distance": "haversine (vol d'oiseau × coef_detour, temps estimé)",
     }
+    total_nn = int(lignes[0].get("total_effectif_non_renseigne") or 0) if lignes else 0
+    if filtres.get("effectif_min") is not None or filtres.get("effectif_max") is not None:
+        # Filtre d'effectif : les comptes sans tranche connue sont GARDÉS et comptés à part, pour être signalés
+        # (« effectif non renseigné, à vérifier »), jamais écartés en silence ni estimés.
+        out["repartition_effectif"] = {
+            "dans_la_tranche_demandee": total - total_nn,
+            "effectif_non_renseigne_a_verifier": total_nn,
+        }
     if nn:
         out["effectif_non_renseigne"] = nn
     if avert:
