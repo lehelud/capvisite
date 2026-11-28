@@ -61,15 +61,37 @@ FONCTIONS: dict[str, Callable[..., dict]] = {
 }
 
 
+def _nullable(parametres: dict) -> dict:
+    """Rend les paramètres FACULTATIFS nullables : gpt-oss remplit souvent les champs inutiles avec null, et Groq
+    rejette alors l'appel (400 « tool call validation failed ») si le schéma ne l'autorise pas."""
+    requis = set(parametres.get("required", []))
+    props = {}
+    for nom, p in parametres.get("properties", {}).items():
+        p = dict(p)
+        if nom not in requis and isinstance(p.get("type"), str):
+            p["type"] = [p["type"], "null"]
+            if "enum" in p:
+                p["enum"] = [*p["enum"], None]
+        props[nom] = p
+    return {**parametres, "properties": props}
+
+
 def schemas(noms: list[str]) -> list[dict]:
-    return [{"type": "function", "function": {"name": n, **SCHEMAS[n]}} for n in noms if n in SCHEMAS]
+    return [
+        {"type": "function", "function": {"name": n, **SCHEMAS[n], "parameters": _nullable(SCHEMAS[n]["parameters"])}}
+        for n in noms
+        if n in SCHEMAS
+    ]
 
 
 def call(nom: str, arguments: dict | None, id_ca: str) -> dict:
     """Appelle un outil. `id_ca` vient TOUJOURS de la session : toute valeur fournie par le LLM est ignorée."""
     if nom not in FONCTIONS:
         return {"error": f"Outil inconnu : {nom}"}
-    args = {k: v for k, v in (arguments or {}).items() if k in SCHEMAS[nom]["parameters"]["properties"]}
+    # Arguments inconnus ignorés (dont un éventuel id_ca) ; null = « non renseigné ».
+    args = {
+        k: v for k, v in (arguments or {}).items() if k in SCHEMAS[nom]["parameters"]["properties"] and v is not None
+    }
     try:
         return FONCTIONS[nom](id_ca=id_ca, **args)
     except TypeError as e:

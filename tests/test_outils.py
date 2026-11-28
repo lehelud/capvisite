@@ -124,6 +124,18 @@ def test_registry_injecte_id_ca_de_session(monkeypatch):
     assert vu == {"id_ca": "CA01", "siren": "123456789"}
 
 
+def test_parametres_facultatifs_nullables_et_null_ignore(monkeypatch):
+    # Cas observé : gpt-oss envoie "rayon_km": null et Groq rejette l'appel si le schéma ne l'autorise pas.
+    p = registry.schemas(["search_portefeuille", "sql_query"])
+    props = p[0]["function"]["parameters"]["properties"]
+    assert props["rayon_km"]["type"] == ["number", "null"] and None in props["depart"]["enum"]
+    assert p[1]["function"]["parameters"]["properties"]["requete"]["type"] == "string"  # requis : pas null
+    vu = {}
+    monkeypatch.setitem(registry.FONCTIONS, "search_portefeuille", lambda id_ca, **k: vu.update(k) or {})
+    registry.call("search_portefeuille", {"effectif_min": 50, "rayon_km": None, "nom": None}, "CA01")
+    assert vu == {"effectif_min": 50}
+
+
 def test_registry_erreur_en_dict():
     assert "error" in registry.call("outil_absent", {}, "CA01")
 
