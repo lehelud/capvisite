@@ -135,7 +135,7 @@ def test_pour_llm_compacte():
         "lignes": [{"raison_sociale": f"E{i}", "lat": 1.0, "lon": 2.0, "x": None} for i in range(40)],
     }
     d = json.loads(registry.pour_llm(sortie))
-    assert len(d["lignes"]) == config.MAX_LIGNES_OUTIL_LLM and "lat" not in d["lignes"][0] and "sql" not in d
+    assert len(d["lignes"]) == config.MAX_LIGNES_OUTIL_LLM and "lat" not in d.get("colonnes", []) and "sql" not in d
     assert d["lignes_non_montrees"] == 40 - config.MAX_LIGNES_OUTIL_LLM
 
 
@@ -146,6 +146,39 @@ def test_pour_llm_reste_du_json_valide_quand_trop_long():
     d = json.loads(texte)  # jamais coupé au milieu
     assert len(texte) <= config.MAX_SORTIE_OUTIL
     assert len(d["lignes"]) < 12 and d["lignes_non_montrees"] == 12 - len(d["lignes"])
+
+
+def test_pour_llm_garde_tout_l_extrait_et_le_total():
+    # Cas observé en ligne : 11 comptes trouvés, le LLM n'en voyait que 2 et annonçait « deux clients ».
+    ligne = {
+        "id_compte": "C00001",
+        "siren": "123456789",
+        "siret": "12345678900011",
+        "raison_sociale": "ENVIRONNEMENT BOIS CONSTRUCTION",
+        "commune": "GRAND-CHAMP",
+        "libelle_naf": "Construction d'autres bâtiments",
+        "secteur_regroupe": "BTP",
+        "libelle_tranche_entreprise": "20 à 49 salariés",
+        "segment": "PME",
+        "statut": "client",
+        "non_attribue": False,
+        "a_sante": True,
+        "a_prevoyance": False,
+        "a_epargne": False,
+        "a_retraite": False,
+        "nb_beneficiaires_sante": 39,
+        "jours_avant_echeance": 30,
+        "jours_depuis_contact": 107,
+        "geo_source": "insee_geoloc",
+        "km_vol_oiseau": 13.6,
+        "minutes_estimees": 24,
+        "lat": 47.7,
+        "lon": -2.8,
+    }
+    d = json.loads(registry.pour_llm({"count": 11, "lignes": [ligne] * 11, "source": "x"}))
+    assert d["total_trouves"] == 11 and len(d["lignes"]) == 11
+    assert d["lignes"][0][d["colonnes"].index("contrats_detenus")] == ["santé"]
+    assert "a_sante" not in d["colonnes"] and "geo_source" not in d["colonnes"]
 
 
 def test_synthese_deterministe():

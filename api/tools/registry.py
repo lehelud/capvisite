@@ -84,18 +84,57 @@ def _sans_coord(r: Any) -> Any:
     return r
 
 
+COLONNES_LLM = (
+    "raison_sociale",
+    "commune",
+    "siren",
+    "libelle_tranche_entreprise",
+    "statut",
+    "non_attribue",
+    "nb_beneficiaires_sante",
+    "jours_avant_echeance",
+    "jours_depuis_contact",
+    "minutes_estimees",
+    "geo_source",
+)
+FAMILLES_COURTES = {"a_sante": "santé", "a_prevoyance": "prévoyance", "a_epargne": "épargne", "a_retraite": "retraite"}
+
+
+def _ligne_llm(r: Any) -> Any:
+    """Ligne de portefeuille réduite à ce qui sert à rédiger : ~12 lignes tiennent dans MAX_SORTIE_OUTIL.
+    Les contrats détenus deviennent une liste lisible (« santé »), pour qu'ils ne soient pas pris pour un secteur."""
+    if not isinstance(r, dict) or "raison_sociale" not in r:
+        return _sans_coord(r)
+    out = {k: r[k] for k in COLONNES_LLM if r.get(k) not in (None, False)}
+    if any(k in r for k in FAMILLES_COURTES):
+        out["contrats_detenus"] = [v for k, v in FAMILLES_COURTES.items() if r.get(k)]
+    if out.get("geo_source") == "insee_geoloc":
+        out.pop("geo_source")
+    return out
+
+
 def pour_llm(sortie: dict) -> str:
-    """Version compacte d'une sortie d'outil : peu de lignes, sans coordonnées ni NULL, tronquée en caractères.
+    """Version compacte d'une sortie d'outil : peu de lignes et de colonnes, JSON toujours valide.
     La sortie complète part vers l'interface (carte, liste), pas vers le LLM."""
     s = dict(sortie)
     if "error" not in s:
         s.pop("sql", None)  # la preuve SQL est affichée dans l'interface, inutile de la renvoyer au LLM
+        if isinstance(s.get("lignes"), list) and isinstance(s.get("count"), int):
+            # Le modèle doit annoncer le total, pas compter les lignes de l'extrait.
+            s = {"total_trouves": s["count"], "extrait": "les lignes ci-dessous ne sont qu'un extrait du total", **s}
     for cle in ("lignes", "etablissements", "interactions", "contrats"):
         if isinstance(s.get(cle), list):
             lignes = s[cle]
-            s[cle] = [_sans_coord(r) for r in lignes[: config.MAX_LIGNES_OUTIL_LLM]]
+            s[cle] = [_ligne_llm(r) for r in lignes[: config.MAX_LIGNES_OUTIL_LLM]]
             if len(lignes) > config.MAX_LIGNES_OUTIL_LLM:
                 s[f"{cle}_non_montrees"] = len(lignes) - config.MAX_LIGNES_OUTIL_LLM
+    # Format tableau (noms de colonnes une seule fois) : environ deux fois plus de lignes dans la même taille.
+    if isinstance(s.get("lignes"), list) and s["lignes"] and all(isinstance(r, dict) for r in s["lignes"]):
+        colonnes: list[str] = []
+        for r in s["lignes"]:
+            colonnes += [k for k in r if k not in colonnes]
+        s["colonnes"] = colonnes
+        s["lignes"] = [[r.get(k) for k in colonnes] for r in s["lignes"]]
 
     # Trop long : on retire des lignes (jamais de coupe au milieu du JSON, que le modèle ne saurait pas relire).
     def dumps() -> str:

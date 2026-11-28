@@ -77,7 +77,7 @@ Analogie : la base SQL est le **cadastre** (qui, où, combien, quel contrat) ; l
 4. Chaque appel d'outil reçoit l'`id_ca` **de la session** (jamais celui que proposerait le LLM). La requête s'exécute
    dans une transaction `READ ONLY` sous le rôle `capvisite_agent`, avec `app.id_ca` positionné par l'application,
    puis est annulée.
-5. La sortie complète part vers la carte ; le LLM n'en reçoit qu'une version compacte (12 lignes, 1 800 caractères).
+5. La sortie complète part vers la carte ; le LLM n'en reçoit qu'une version compacte (12 lignes aux colonnes utiles, 3 000 caractères).
 6. La réponse est streamée en SSE : `statut`, `outil` (avec le SQL exécuté et la source), `resultats`, `reponse`,
    `fin` (tokens, appels LLM, durée).
 
@@ -115,7 +115,7 @@ py -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python -m pip install pytest ruff uvicorn polars pyproj fastexcel
 Copy-Item .env.example .env.local      # puis renseigner les valeurs (voir § 6)
-.\.venv\Scripts\python -m pytest -q    # 70 tests, sans réseau ni base
+.\.venv\Scripts\python -m pytest -q    # 71 tests, sans réseau ni base
 ```
 
 ### Mise en route (macOS, Linux, avec uv)
@@ -258,7 +258,7 @@ En local : `.env.local` (ignoré par Git). Sur Vercel : *Settings → Environmen
 | `LLM_ATTENTE_429_DEFAUT_S` / `_MAX_S` | non | `5` / `20` | attente unique sur erreur 429 |
 | `LIMITE_MESSAGES_SESSION_HEURE` / `LIMITE_MESSAGES_IP_JOUR` | non | `20` / `60` | limites par visiteur |
 | `AGENT_MAX_ETAPES`, `AGENT_BUDGET_S` | non | `4`, `50` | boucle agent |
-| `MAX_SORTIE_OUTIL`, `MAX_LIGNES_OUTIL_LLM` | non | `1800`, `12` | taille des sorties d'outils renvoyées au LLM |
+| `MAX_SORTIE_OUTIL`, `MAX_LIGNES_OUTIL_LLM` | non | `3000`, `12` | taille des sorties d'outils renvoyées au LLM |
 
 Générer un `SESSION_SECRET` :
 
@@ -479,7 +479,7 @@ capvisite/
 │  ├─ load_ref.py            communes (API Géo), NAF rév. 2
 │  ├─ load_sirene.py         stock Sirene + géolocalisation Insee, filtré sur la zone
 │  └─ generate_crm.py        CRM simulé déterministe + manifeste des pièges
-├─ tests/                    70 tests sans réseau
+├─ tests/                    71 tests sans réseau
 └─ web/                      service Next.js (front)
    ├─ app/
    │  ├─ layout.tsx, page.tsx, globals.css

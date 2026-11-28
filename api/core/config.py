@@ -49,7 +49,7 @@ ORS_API_KEY = os.getenv("ORS_API_KEY", "")
 AGENT_MAX_ETAPES = _int("AGENT_MAX_ETAPES", "4")
 AGENT_BUDGET_S = _float("AGENT_BUDGET_S", "50")  # bien sous la limite Hobby (300 s) ; cible < 15 s / 30 s
 MAX_LONGUEUR_MESSAGE = _int("MAX_LONGUEUR_MESSAGE", "1000")
-MAX_SORTIE_OUTIL = _int("MAX_SORTIE_OUTIL", "1800")  # caractères d'une sortie d'outil renvoyés au LLM
+MAX_SORTIE_OUTIL = _int("MAX_SORTIE_OUTIL", "3000")  # caractères d'une sortie d'outil renvoyés au LLM
 MAX_LIGNES_OUTIL_LLM = _int("MAX_LIGNES_OUTIL_LLM", "12")  # lignes montrées au LLM ; la carte reçoit tout
 
 # Budget de tokens PAR DEMANDE (prompt + complétion, tous appels confondus)
