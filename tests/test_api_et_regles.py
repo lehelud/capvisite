@@ -74,3 +74,13 @@ def test_aucune_mutuelle_reelle():
     motif = re.compile(r"harmonie|vyv|mgen|malakoff|ag2r|apicil", re.I)
     for p in [*_fichiers_api(), RACINE / ".env.example"]:
         assert not motif.search(p.read_text(encoding="utf-8")), p
+
+
+def test_quota_reserve_l_estimation_pas_le_budget_maximal(monkeypatch):
+    # Cas observé : une demande de 2 803 tokens bloquait la suivante pendant une minute (2 803 + 6 000 > 8 000).
+    from api.core import config
+
+    monkeypatch.setattr(ratelimit, "consommation_llm", lambda s: (2803, 1) if s == 60 else (20000, 10))
+    assert ratelimit.verifier_quota_llm(config.LLM_BUDGET_TOKENS_JOUR) is None
+    monkeypatch.setattr(ratelimit, "consommation_llm", lambda s: (5000, 2) if s == 60 else (20000, 10))
+    assert ratelimit.verifier_quota_llm(config.LLM_BUDGET_TOKENS_JOUR) == config.MESSAGE_DEMO_SOLLICITEE

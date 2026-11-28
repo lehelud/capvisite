@@ -62,6 +62,9 @@ LLM_QUOTA_TOKENS_MIN = _int("LLM_QUOTA_TOKENS_MIN", "8000")
 LLM_QUOTA_TOKENS_JOUR = _int("LLM_QUOTA_TOKENS_JOUR", "200000")
 LLM_QUOTA_REQUETES_MIN = _int("LLM_QUOTA_REQUETES_MIN", "30")
 LLM_QUOTA_REQUETES_JOUR = _int("LLM_QUOTA_REQUETES_JOUR", "1000")
+# Consommation habituelle d'une demande (mesurée : ~3 000 tokens pour une recherche), réservée sur le quota
+# avant d'appeler le LLM. Le budget maximal par demande (ci-dessus) reste la limite dure.
+LLM_TOKENS_ESTIMES_DEMANDE = _int("LLM_TOKENS_ESTIMES_DEMANDE", "3500")
 
 # Erreur 429 : une seule attente (retry-after), puis message « démo très sollicitée »
 LLM_ATTENTE_429_DEFAUT_S = _float("LLM_ATTENTE_429_DEFAUT_S", "5")

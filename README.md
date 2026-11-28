@@ -115,7 +115,7 @@ py -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python -m pip install pytest ruff uvicorn polars pyproj fastexcel
 Copy-Item .env.example .env.local      # puis renseigner les valeurs (voir § 6)
-.\.venv\Scripts\python -m pytest -q    # 74 tests, sans réseau ni base
+.\.venv\Scripts\python -m pytest -q    # 75 tests, sans réseau ni base
 ```
 
 ### Mise en route (macOS, Linux, avec uv)
@@ -255,6 +255,7 @@ En local : `.env.local` (ignoré par Git). Sur Vercel : *Settings → Environmen
 | `LLM_BUDGET_TOKENS_JOUR` / `_SEMAINE` / `_AUTRE` | non | `6000` / `15000` / `6000` | budget de tokens par demande |
 | `LLM_QUOTA_TOKENS_MIN` / `_JOUR` | non | `8000` / `200000` | quotas Groq de l'organisation |
 | `LLM_QUOTA_REQUETES_MIN` / `_JOUR` | non | `30` / `1000` | |
+| `LLM_TOKENS_ESTIMES_DEMANDE` | non | `3500` | consommation habituelle réservée sur le quota avant chaque demande |
 | `LLM_ATTENTE_429_DEFAUT_S` / `_MAX_S` | non | `5` / `20` | attente unique sur erreur 429 |
 | `LIMITE_MESSAGES_SESSION_HEURE` / `LIMITE_MESSAGES_IP_JOUR` | non | `20` / `60` | limites par visiteur |
 | `AGENT_MAX_ETAPES`, `AGENT_BUDGET_S` | non | `4`, `50` | boucle agent |
@@ -479,7 +480,7 @@ capvisite/
 │  ├─ load_ref.py            communes (API Géo), NAF rév. 2
 │  ├─ load_sirene.py         stock Sirene + géolocalisation Insee, filtré sur la zone
 │  └─ generate_crm.py        CRM simulé déterministe + manifeste des pièges
-├─ tests/                    74 tests sans réseau
+├─ tests/                    75 tests sans réseau
 └─ web/                      service Next.js (front)
    ├─ app/
    │  ├─ layout.tsx, page.tsx, globals.css

@@ -59,14 +59,19 @@ def verifier_visiteur(session: str, ip: str) -> str | None:
 
 
 def verifier_quota_llm(budget_demande: int) -> str | None:
-    """Refuse d'emblée une demande qui ne tiendrait pas dans le quota restant de l'organisation."""
+    """Refuse d'emblée une demande qui ne tiendrait pas dans le quota restant de l'organisation.
+
+    On réserve la consommation ESTIMÉE d'une demande (LLM_TOKENS_ESTIMES_DEMANDE), pas son budget maximal :
+    réserver 6 000 tokens sur 8 000/min ne laissait passer qu'une demande par minute pour tout le site.
+    Si l'estimation est dépassée, Groq répond 429 et llm_garde prend le relais (une attente, puis message)."""
+    reserve = min(budget_demande, config.LLM_TOKENS_ESTIMES_DEMANDE)
     try:
         tok_min, req_min = consommation_llm(60)
         tok_jour, req_jour = consommation_llm(86400)
     except Exception:  # noqa: BLE001
         return None
-    if tok_jour + budget_demande > config.LLM_QUOTA_TOKENS_JOUR or req_jour >= config.LLM_QUOTA_REQUETES_JOUR:
+    if tok_jour + reserve > config.LLM_QUOTA_TOKENS_JOUR or req_jour >= config.LLM_QUOTA_REQUETES_JOUR:
         return "Quota quotidien du LLM de la démonstration atteint : les boutons de la carte restent utilisables."
-    if tok_min + budget_demande > config.LLM_QUOTA_TOKENS_MIN or req_min >= config.LLM_QUOTA_REQUETES_MIN:
+    if tok_min + reserve > config.LLM_QUOTA_TOKENS_MIN or req_min >= config.LLM_QUOTA_REQUETES_MIN:
         return config.MESSAGE_DEMO_SOLLICITEE
     return None
