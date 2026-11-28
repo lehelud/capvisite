@@ -7,6 +7,7 @@ session (jamais par le LLM). Les seuils viennent de ref.regles_metier via db.reg
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from api.core import config, db
@@ -90,11 +91,36 @@ def _liste(v: Any) -> list[str]:
     return [str(x).strip() for x in v if str(x).strip()]
 
 
+def _cle(v: str) -> str:
+    return unicodedata.normalize("NFKD", v.lower()).encode("ascii", "ignore").decode().strip().replace(" ", "_")
+
+
+def normaliser_famille(v: str) -> str:
+    """Accepte les codes (sante_collective) et le vocabulaire courant (santé, Prévoyance…). Inconnu : inchangé."""
+    k = _cle(v)
+    return next((code for code in FAMILLES if k == code or code.startswith(k.split("_")[0])), v)
+
+
+def normaliser_statut(v: str) -> str:
+    k = _cle(v).rstrip("s")
+    if k.startswith("ancien"):
+        return "ancien_client"
+    if "froid" in k:
+        return "prospect_froid"
+    return k if k in STATUTS else v
+
+
 def construire_recherche(f: dict, id_ca: str) -> tuple[str, list[Any], str | None]:
     """Traduit les filtres structurés en SQL paramétré sur agent.comptes ou agent.univers_prospection.
 
     Renvoie (sql, paramètres, avertissement). Fonction pure (hors db.regle) : testée sans base.
+    Les valeurs du LLM sont normalisées (« santé » -> sante_collective, « clients » -> client) : le schéma de
+    l'outil n'impose plus de liste fermée, Groq rejetant sinon tout l'appel en 400.
     """
+    f = dict(f)
+    for cle in ("familles_detenues", "familles_absentes"):
+        f[cle] = [normaliser_famille(x) for x in _liste(f.get(cle))]
+    f["statut"] = [normaliser_statut(x) for x in _liste(f.get("statut"))]
     statuts = _liste(f.get("statut"))
     inconnus = set(statuts) - STATUTS
     if inconnus:
@@ -158,7 +184,7 @@ def construire_recherche(f: dict, id_ca: str) -> tuple[str, list[Any], str | Non
         where.append(f"(({' AND '.join(cond)}) OR x.effectif_estime_entreprise IS NULL)")
 
     # Distance depuis le point de départ du CA (agence ou domicile) : vol d'oiseau, temps ESTIMÉ (haversine).
-    depart = f.get("depart") or "agence"
+    depart = _cle(str(f.get("depart") or "agence"))
     if depart not in ("agence", "domicile"):
         raise ValueError("depart doit valoir 'agence' ou 'domicile'")
     lat0, lon0 = ("ca.agence_lat", "ca.agence_lon") if depart == "agence" else ("ca.lat_domicile", "ca.lon_domicile")

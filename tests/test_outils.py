@@ -53,6 +53,24 @@ def test_filtres_invalides(filtres):
         portefeuille.construire_recherche(filtres, "CA01")
 
 
+def test_vocabulaire_courant_normalise():
+    # Cas observé : le modèle envoie « santé » au lieu de « sante_collective » ; Groq rejetait l'appel (enum).
+    sql, p, _ = portefeuille.construire_recherche(
+        {
+            "statut": ["Clients"],
+            "familles_detenues": ["santé"],
+            "familles_absentes": ["Prévoyance"],
+            "depart": "Agence",
+        },
+        "CA01",
+    )
+    assert "x.a_sante" in sql and "NOT x.a_prevoyance" in sql and p[0] == ["client"]
+    assert portefeuille.normaliser_statut("anciens clients") == "ancien_client"
+    assert portefeuille.normaliser_famille("épargne") == "epargne_salariale"
+    schema = registry.schemas(["search_portefeuille"])[0]["function"]["parameters"]["properties"]
+    assert "enum" not in schema["familles_detenues"]["items"] and "enum" not in schema["statut"]["items"]
+
+
 def test_limite_plafonnee_par_regle():
     sql, _, _ = portefeuille.construire_recherche({"limit": 10_000}, "CA01")
     assert sql.rstrip().endswith("LIMIT 50")
@@ -144,7 +162,7 @@ def test_parametres_facultatifs_nullables_et_null_ignore(monkeypatch):
     # Cas observé : gpt-oss envoie "rayon_km": null et Groq rejette l'appel si le schéma ne l'autorise pas.
     p = registry.schemas(["search_portefeuille", "sql_query"])
     props = p[0]["function"]["parameters"]["properties"]
-    assert props["rayon_km"]["type"] == ["number", "null"] and None in props["depart"]["enum"]
+    assert props["rayon_km"]["type"] == ["number", "null"] and props["depart"]["type"] == ["string", "null"]
     assert p[1]["function"]["parameters"]["properties"]["requete"]["type"] == "string"  # requis : pas null
     vu = {}
     monkeypatch.setitem(registry.FONCTIONS, "search_portefeuille", lambda id_ca, **k: vu.update(k) or {})

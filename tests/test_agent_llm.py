@@ -156,6 +156,20 @@ def test_completer_effectifs_non_renseignes():
     assert agent.completer_effectifs_non_renseignes("x", None) == "x"
 
 
+class Err400(Exception):
+    status_code = 400
+
+    def __init__(self):
+        super().__init__("Error code: 400 - Tool call validation failed: parameters did not match schema")
+
+
+def test_agent_reessaie_une_fois_si_arguments_refuses(monkeypatch):
+    appels = script(monkeypatch, [Err400(), llm.LLMResponse("Réponse après rappel")])
+    evts = list(agent.run(agent.Session("CA01", "s1"), "Clients santé sans prévoyance ?"))
+    assert evts[-2] == {"type": "reponse", "texte": "Réponse après rappel"}
+    assert appels[1]["messages"][-1]["content"] == agent.RAPPEL_FORMAT_OUTILS  # rappel envoyé au 2e essai
+
+
 def test_agent_sans_llm_si_fonction_non_disponible(monkeypatch):
     appels = script(monkeypatch, [])
     evts = list(agent.run(agent.Session("CA01", "s1"), "Prépare ma tournée de demain"))

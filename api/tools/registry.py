@@ -10,7 +10,13 @@ from typing import Any
 from api.core import config
 from api.tools import portefeuille
 
-_FAM = {"type": "array", "items": {"type": "string", "enum": list(portefeuille.FAMILLES)}}
+# Pas d'« enum » : Groq rejette tout l'appel (400) si le modèle écrit « santé » au lieu de « sante_collective ».
+# Les valeurs attendues sont décrites, et normalisées côté serveur (portefeuille.normaliser_*).
+_FAM = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "codes : " + ", ".join(portefeuille.FAMILLES),
+}
 _LISTE = {"type": "array", "items": {"type": "string"}}
 
 SCHEMAS: dict[str, dict] = {
@@ -20,7 +26,11 @@ SCHEMAS: dict[str, dict] = {
         "parameters": {
             "type": "object",
             "properties": {
-                "statut": {"type": "array", "items": {"type": "string", "enum": sorted(portefeuille.STATUTS)}},
+                "statut": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "valeurs : " + ", ".join(sorted(portefeuille.STATUTS)),
+                },
                 "familles_detenues": _FAM,
                 "familles_absentes": _FAM,
                 "secteurs": _LISTE,
@@ -30,7 +40,7 @@ SCHEMAS: dict[str, dict] = {
                 "nom": {"type": "string", "description": "partie de la raison sociale"},
                 "effectif_min": {"type": "integer"},
                 "effectif_max": {"type": "integer"},
-                "depart": {"type": "string", "enum": ["agence", "domicile"]},
+                "depart": {"type": "string", "description": "agence (défaut) ou domicile"},
                 "rayon_km": {"type": "number"},
                 "temps_max_min": {"type": "number"},
                 "echeance_dans_j": {"type": "integer"},

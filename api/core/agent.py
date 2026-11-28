@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import time
 import unicodedata
 from collections.abc import Iterator
@@ -59,6 +60,11 @@ NON_DISPONIBLE = {
     "Je peux déjà chercher les comptes à visiter : précisez la zone et l'objectif.",
     "MODIFIER": "Aucune tournée à modifier pour l'instant (construction de tournée : jalon J3).",
 }
+RAPPEL_FORMAT_OUTILS = (
+    "Ton appel d'outil a été refusé : arguments hors format. Rappel : familles = sante_collective, "
+    "prevoyance_collective, epargne_salariale, retraite_collective ; statut = client, prospect, ancien_client, "
+    "prospect_froid ; nombres sans guillemets ; n'envoie pas les filtres inutiles. Recommence."
+)
 MAX_HISTORIQUE = 4  # messages user/assistant conservés : chaque message renvoyé coûte des tokens
 
 _UNI_SPACES = dict.fromkeys(map(ord, "       "), " ")
@@ -159,10 +165,18 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
             except (llm_garde.DemoSollicitee, llm_garde.BudgetDepasse):
                 raise
             except Exception as e:  # noqa: BLE001
-                # Groq rejette l'appel d'un outil non proposé : on réessaie une fois sans outils (synthèse).
-                if "not in request.tools" not in str(e) or outils_etape is None:
+                if outils_etape is None:
                     raise
-                resp = llm_garde.chat(messages, None, budget_tokens=budget(intent), echeance=echeance)
+                if "not in request.tools" in str(e):
+                    # Groq rejette l'appel d'un outil non proposé : on réessaie une fois sans outils (synthèse).
+                    resp = llm_garde.chat(messages, None, budget_tokens=budget(intent), echeance=echeance)
+                elif "tool call validation failed" in str(e).lower():
+                    # Arguments hors schéma (400) : on réessaie UNE fois avec un rappel du format attendu.
+                    print(f"[agent] arguments d'outil refusés : {str(e)[:300]}", file=sys.stderr)
+                    messages.append({"role": "user", "content": RAPPEL_FORMAT_OUTILS})
+                    resp = llm_garde.chat(messages, outils_etape, budget_tokens=budget(intent), echeance=echeance)
+                else:
+                    raise
         except llm_garde.DemoSollicitee:
             yield _evt("erreur", code="demo_sollicitee", texte=config.MESSAGE_DEMO_SOLLICITEE)
             yield fin()
