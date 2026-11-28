@@ -1,0 +1,141 @@
+import json
+
+import pytest
+
+from api.core import config, db
+from api.tools import portefeuille, registry
+
+
+def test_recherche_multi_equipement():
+    sql, p, avert = portefeuille.construire_recherche(
+        {
+            "statut": ["client"],
+            "familles_detenues": ["sante_collective"],
+            "familles_absentes": ["prevoyance_collective"],
+            "secteurs": ["BTP"],
+            "echeance_dans_j": 120,
+        },
+        "CA01",
+    )
+    assert "FROM agent.comptes x" in sql and "x.a_sante" in sql and "NOT x.a_prevoyance" in sql
+    assert p == [["client"], 120, ["BTP"]]
+    assert avert is None
+    assert db.verifier_requete(sql.replace("%s", "NULL")) is None  # le SQL généré respecte le garde-fou
+
+
+def test_effectif_non_renseigne_garde_et_signale():
+    sql, p, _ = portefeuille.construire_recherche({"effectif_min": 50}, "CA01")
+    assert "effectif_estime_entreprise IS NULL" in sql
+    assert "effectif_non_renseigne" in sql
+    assert p == [50]
+
+
+def test_prospect_froid():
+    sql, _, avert = portefeuille.construire_recherche(
+        {"statut": "prospect_froid", "familles_absentes": ["sante_collective"], "temps_max_min": 30}, "CA01"
+    )
+    assert "agent.univers_prospection" in sql and "a_sante" not in sql
+    assert "vitesse_moyenne_kmh" in sql and "coef_detour" in sql  # lus dans regles_metier, pas en dur
+    assert avert
+
+
+@pytest.mark.parametrize(
+    "filtres",
+    [
+        {"statut": ["client", "prospect_froid"]},
+        {"statut": ["inconnu"]},
+        {"familles_absentes": ["auto"]},
+        {"depart": "gare"},
+    ],
+)
+def test_filtres_invalides(filtres):
+    with pytest.raises(ValueError):
+        portefeuille.construire_recherche(filtres, "CA01")
+
+
+def test_limite_plafonnee_par_regle():
+    sql, _, _ = portefeuille.construire_recherche({"limit": 10_000}, "CA01")
+    assert sql.rstrip().endswith("LIMIT 50")
+
+
+def test_search_signale_nn_et_homonymes(monkeypatch):
+    lignes = [
+        {
+            "raison_sociale": "Garage du Centre",
+            "commune": "Vannes",
+            "siren": "A",
+            "total": 3,
+            "effectif_non_renseigne": False,
+        },
+        {
+            "raison_sociale": "GARAGE DU CENTRE",
+            "commune": "Quimper",
+            "siren": "B",
+            "total": 3,
+            "effectif_non_renseigne": True,
+        },
+        {"raison_sociale": "Atelier", "commune": "Lorient", "siren": "C", "total": 3, "effectif_non_renseigne": False},
+    ]
+    monkeypatch.setattr(db, "lire", lambda *a, **k: lignes)
+    out = portefeuille.search_portefeuille("CA01", nom="garage")
+    assert out["count"] == 3
+    assert out["effectif_non_renseigne"] == ["GARAGE DU CENTRE"]
+    assert out["homonymes"][0]["communes"] == ["Vannes", "Quimper"]
+
+
+def test_fiche_compte_autre_ca_invisible(monkeypatch):
+    monkeypatch.setattr(db, "lire", lambda *a, **k: [])
+    out = portefeuille.get_fiche_entreprise("CA01", siren="123456789")
+    assert "error" in out and "portefeuille" in out["error"]
+
+
+def test_fiche_contrat_resilie_non_detenu(monkeypatch):
+    def faux(requete, params=None, id_ca=None):
+        if "agent.comptes" in requete:
+            return [
+                {
+                    "id_compte": "C1",
+                    "siren": "123456789",
+                    "raison_sociale": "X",
+                    "statut": "client",
+                    "libelle_tranche_entreprise": None,
+                }
+            ]
+        if "agent.contrats" in requete:
+            return [
+                {"famille": "sante_collective", "actif": True},
+                {"famille": "prevoyance_collective", "actif": False},
+            ]
+        return []
+
+    monkeypatch.setattr(db, "lire", faux)
+    out = portefeuille.get_fiche_entreprise("CA01", siren="123456789")
+    assert out["familles_detenues"] == ["sante_collective"]
+    assert "prevoyance_collective" in out["familles_absentes"]
+    assert out["effectif"].startswith("effectif non renseigné")
+
+
+def test_registry_injecte_id_ca_de_session(monkeypatch):
+    vu = {}
+    monkeypatch.setitem(
+        registry.FONCTIONS, "get_fiche_entreprise", lambda id_ca, **k: vu.update(id_ca=id_ca, **k) or {}
+    )
+    registry.call("get_fiche_entreprise", {"siren": "123456789", "id_ca": "CA06"}, "CA01")
+    assert vu == {"id_ca": "CA01", "siren": "123456789"}
+
+
+def test_registry_erreur_en_dict():
+    assert "error" in registry.call("outil_absent", {}, "CA01")
+
+
+def test_pour_llm_compacte():
+    sortie = {
+        "count": 40,
+        "sql": "SELECT …",
+        "lignes": [{"raison_sociale": f"E{i}", "lat": 1.0, "lon": 2.0, "x": None} for i in range(40)],
+    }
+    texte = registry.pour_llm(sortie)
+    assert len(texte) <= config.MAX_SORTIE_OUTIL + 20
+    d = json.loads(texte) if not texte.endswith("…(tronqué)") else None
+    if d:
+        assert len(d["lignes"]) == config.MAX_LIGNES_OUTIL_LLM and "lat" not in d["lignes"][0] and "sql" not in d

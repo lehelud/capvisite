@@ -1,0 +1,16 @@
+.env
+.env.local
+.env*.local
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+.next/
+.vercel/
+data/sirene/
+data/cache/
+*.parquet
+eval/reports/
+.claude/settings.local.json

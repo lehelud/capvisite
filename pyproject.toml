@@ -1,0 +1,40 @@
+[project]
+name = "capvisite"
+version = "0.1.0"
+description = "Copilote agentique de tournée pour chargé d'affaires (démonstration : entreprises réelles Sirene, relation commerciale simulée)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "pydantic>=2.7",
+    "psycopg[binary]>=3.2",
+    "httpx>=0.27",
+    "openai>=1.40",
+    "anthropic>=0.34",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "uvicorn>=0.30",
+    "polars>=1.0",
+    "pyproj>=3.6",
+    "fastexcel>=0.11",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["api/core/llm.py"]   # copie conforme du chatbot conformité : on n'y touche pas
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E702", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["B905"]   # scripts/ gelé : on ne le retouche pas pour un avertissement de style
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
