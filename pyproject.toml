@@ -12,6 +12,11 @@ dependencies = [
     "anthropic>=0.34",
 ]
 
+[tool.vercel]
+# Préréglage FastAPI de Vercel : point d'entrée de l'application (toutes les routes sont sous /api).
+# Quand le front Next.js existera, on passera aux Services Vercel (vercel.json, clé "services").
+entrypoint = "api.index:app"
+
 [dependency-groups]
 dev = [
     "pytest>=8",

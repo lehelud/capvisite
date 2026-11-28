@@ -265,15 +265,26 @@ capture d'écran), la régénérer dans le tableau de bord openrouteservice.
 
 ## 7. Déploiement sur Vercel
 
-Hébergement : **Vercel Hobby** (prototype non commercial). Le projet utilise les **Services** de Vercel (bêta,
-disponibles sur tous les plans) : un service Python FastAPI aujourd'hui, un service Next.js quand le front existera.
+Hébergement : **Vercel Hobby** (prototype non commercial). Aujourd'hui seule l'API existe : le projet est déployé avec
+le **préréglage FastAPI** de Vercel, point d'entrée déclaré dans `pyproject.toml` (`[tool.vercel] entrypoint =
+"api.index:app"`). Toutes les routes étant sous `/api`, aucune réécriture n'est nécessaire. Quand le front Next.js
+existera, on passera aux **Services** Vercel (bêta, tous plans) : un service Next.js et un service FastAPI dans le même
+projet, déclarés dans `vercel.json` (clé `services`, réécriture `/api/*` vers le service Python).
 
 ### 7.1 Importer le dépôt (sans CLI)
 
-1. Sur <https://vercel.com/new>, *Import Git Repository* → `lehelud/capvisite`.
-2. Laisser la racine du projet à la racine du dépôt : `vercel.json` déclare le service `api`
-   (`root: "./"`, `entrypoint: "api.index:app"`) et redirige `/api/*` vers lui.
-3. Ne pas lancer le premier déploiement avant d'avoir ajouté les variables (§ 7.3) ; sinon, redéployer ensuite.
+Sur <https://vercel.com/new>, *Import Git Repository* → `lehelud/capvisite`, puis :
+
+| Champ | Valeur |
+|---|---|
+| Vercel Team | votre équipe (Hobby) |
+| Project Name | `capvisite` |
+| Root Directory | `./` |
+| Application Preset | **FastAPI** (détecté automatiquement) |
+| Build and Output Settings | ne rien changer (installation : `pip install -r requirements.txt`) |
+| Environment Variables | coller le bloc du § 7.3 via *Import .env* ; cadenas (*Sensitive*) sur les clés |
+
+`DATABASE_URL` ne se saisit pas ici : elle est créée par l'intégration Neon (§ 7.2), une fois le projet créé.
 
 ### 7.2 Ajouter la base Neon
 
@@ -284,9 +295,20 @@ disponibles sur tous les plans) : un service Python FastAPI aujourd'hui, un serv
 
 ### 7.3 Variables d'environnement
 
-Dans *Settings → Environment Variables*, ajouter au minimum : `LLM_BACKEND`, `LLM_BASE_URL`, `LLM_API_KEY`,
-`LLM_MODEL`, `SESSION_SECRET`, plus `ORS_API_KEY` quand J3 sera là. Les clés en **Sensitive**. Toute modification
-de variable demande un **redéploiement** (*Deployments → … → Redeploy*), car `llm.py` lit sa configuration au démarrage.
+À l'import (ou plus tard dans *Settings → Environment Variables*), coller :
+
+```text
+LLM_BACKEND=openai
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_MODEL=openai/gpt-oss-120b
+LLM_API_KEY=<clé Groq gsk_…>
+SESSION_SECRET=<chaîne aléatoire, voir § 6>
+ORS_API_KEY=<clé openrouteservice>
+```
+
+Environnements *Production and Preview* ; cadenas (*Sensitive*) sur `LLM_API_KEY`, `SESSION_SECRET` et
+`ORS_API_KEY`. Les autres variables du § 6 ont des valeurs par défaut adaptées. Toute modification de variable demande
+un **redéploiement** (*Deployments → … → Redeploy*), car `llm.py` lit sa configuration au démarrage.
 
 ### 7.4 Déployer et vérifier
 
@@ -413,8 +435,8 @@ désactiver sans modifier `llm.py` (copie conforme) ; `llm_garde` en tient compt
 capvisite/
 ├─ CLAUDE.md                 consignes de conception (lues par Claude Code)
 ├─ README.md
-├─ vercel.json               Services Vercel (api) et réécriture /api/* ; en-tête noindex
-├─ pyproject.toml            dépendances (uv), ruff, pytest
+├─ vercel.json               en-tête noindex (Services Vercel quand le front existera)
+├─ pyproject.toml            dépendances (uv), point d'entrée Vercel, ruff, pytest
 ├─ requirements.txt          dépendances de l'application (lu par Vercel)
 ├─ .python-version           3.12
 ├─ .env.example              modèle de variables d'environnement (aucune vraie clé)

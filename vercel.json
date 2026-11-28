@@ -1,14 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "api": {
-      "root": "./",
-      "entrypoint": "api.index:app"
-    }
-  },
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "api" } }
-  ],
   "headers": [
     { "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
   ]
