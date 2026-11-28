@@ -1,0 +1,26 @@
+{
+  "name": "capvisite-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Front CapVisite : chat, carte MapLibre et feuille de route. Aucune logique métier ni aucun secret ici.",
+  "scripts": {
+    "postinstall": "node scripts/copier-maplibre.mjs",
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.20.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-map-gl": "^8.1.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2"
+  }
+}

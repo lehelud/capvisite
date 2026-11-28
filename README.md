@@ -38,7 +38,7 @@ d'un outil (requête SQL, solveur, règle métier), chaque recommandation d'une 
 
 | Jalon | Contenu | État |
 |---|---|---|
-| J1 | Schéma Postgres, chargement Sirene de la zone (29, 56), CRM fictif, squelette Vercel, carte du portefeuille | **Back fait** (schéma, chargeurs, générateur CRM, route `/api/portefeuille`) — **front Next.js à faire** |
+| J1 | Schéma Postgres, chargement Sirene de la zone (29, 56), CRM fictif, squelette Vercel, carte du portefeuille | **Fait** : base chargée (48 411 établissements, 1 200 comptes simulés), front Next.js `web/` (persona, chat, carte MapLibre, fiche, liste des résultats) |
 | J2 | `llm.py` copié, agent en mode recherche : `describe_schema`, `sql_query`, `search_portefeuille`, `get_fiche_entreprise` | **Fait** (testé sans réseau, pas encore contre Groq ni une vraie base) |
 | J3 | openrouteservice (matrix, optimization, directions), `planifier_jour`, tracé, repli haversine | À faire |
 | J4 | Score de pertinence, RAG plein texte sur les comptes rendus, raisons et sources affichées | À faire |
@@ -51,7 +51,7 @@ semaine ou de modification, il répond que la fonction arrive à un jalon ultér
 ## 2. Architecture
 
 ```
-Navigateur (Next.js, React, MapLibre GL)            ← à venir
+Navigateur ─► service « web » (Next.js, React, MapLibre GL : web/)
    │  chat (SSE) + état de la tournée (JSON)
    ▼
 /api/*  (FastAPI, Service Python Vercel : api/index.py)
@@ -103,7 +103,7 @@ Le détail est dans [CLAUDE.md](CLAUDE.md) (lu par Claude Code à chaque session
 |---|---|---|
 | Python ≥ 3.12 | API, scripts, tests | Vercel utilise 3.12 (fichier `.python-version`) |
 | PostgreSQL ≥ 15 | base | Neon (gratuit) ou installation locale ; `psql` pour exécuter les fichiers `db/` |
-| Node.js ≥ 20 | front Next.js, CLI Vercel | pas nécessaire tant que le front n'existe pas |
+| Node.js ≥ 20 | front Next.js (`web/`), CLI Vercel | testé avec Node 26 et Next 16 |
 | Git | | |
 
 ### Mise en route (Windows PowerShell)
@@ -127,13 +127,29 @@ cp .env.example .env.local
 uv run pytest -q
 ```
 
-### Lancer l'API en local
+### Lancer l'application en local
+
+Deux terminaux : l'API FastAPI (port 8000) et le front Next.js (port 3000).
 
 ```powershell
 .\.venv\Scripts\python -m uvicorn api.index:app --reload --port 8000
 ```
 
-Puis ouvrir <http://127.0.0.1:8000/api/sante>. En local, `api/core/config.py` lit `.env.local` puis `.env`
+```powershell
+npm --prefix web install
+```
+
+```powershell
+npm --prefix web run dev
+```
+
+Puis ouvrir <http://localhost:3000> et choisir un persona (« Je suis… »). En développement, Next.js relaie `/api/*`
+vers `http://127.0.0.1:8000` (`web/next.config.ts`, variable `CAPVISITE_API_LOCALE` pour changer l'adresse) : le
+navigateur ne parle qu'à une seule origine, le cookie de session reste interne et aucune clé n'arrive au client.
+`npm install` copie aussi le worker de MapLibre dans `web/public/maplibre/` (script `postinstall`), car Turbopack ne
+le sert pas tout seul.
+
+L'API seule se vérifie sur <http://127.0.0.1:8000/api/sante>. En local, `api/core/config.py` lit `.env.local` puis `.env`
 (sans écraser les variables déjà définies) ; sur Vercel ces fichiers ne sont pas lus.
 
 Exemple de session avec `curl` (une fois la base chargée) :
@@ -265,11 +281,16 @@ capture d'écran), la régénérer dans le tableau de bord openrouteservice.
 
 ## 7. Déploiement sur Vercel
 
-Hébergement : **Vercel Hobby** (prototype non commercial). Aujourd'hui seule l'API existe : le projet est déployé avec
-le **préréglage FastAPI** de Vercel, point d'entrée déclaré dans `pyproject.toml` (`[tool.vercel] entrypoint =
-"api.index:app"`). Toutes les routes étant sous `/api`, aucune réécriture n'est nécessaire. Quand le front Next.js
-existera, on passera aux **Services** Vercel (bêta, tous plans) : un service Next.js et un service FastAPI dans le même
-projet, déclarés dans `vercel.json` (clé `services`, réécriture `/api/*` vers le service Python).
+Hébergement : **Vercel Hobby** (prototype non commercial), avec les **Services** de Vercel (bêta, tous plans) : deux
+services dans un seul projet, déclarés dans [vercel.json](vercel.json).
+
+| Service | Racine | Rôle |
+|---|---|---|
+| `web` | `web/` | Next.js : page, carte, chat (aucune logique métier, aucun secret) |
+| `api` | `./` | FastAPI, point d'entrée `api.index:app` |
+
+Réécritures : `/api/(.*)` → service `api` (le chemin `/api/...` est transmis tel quel, d'où les routes FastAPI déjà
+préfixées), tout le reste → service `web`. Le navigateur ne voit qu'une origine.
 
 ### 7.1 Importer le dépôt (sans CLI)
 
@@ -280,8 +301,8 @@ Sur <https://vercel.com/new>, *Import Git Repository* → `lehelud/capvisite`, p
 | Vercel Team | votre équipe (Hobby) |
 | Project Name | `capvisite` |
 | Root Directory | `./` |
-| Application Preset | **FastAPI** (détecté automatiquement) |
-| Build and Output Settings | ne rien changer (installation : `pip install -r requirements.txt`) |
+| Application Preset | **Services** si Vercel le propose (la configuration de chaque service vient de `vercel.json`) |
+| Build and Output Settings | ne rien changer : chaque service a ses propres commandes |
 | Environment Variables | coller le bloc du § 7.3 via *Import .env* ; cadenas (*Sensitive*) sur les clés |
 
 `DATABASE_URL` ne se saisit pas ici : elle est créée par l'intégration Neon (§ 7.2), une fois le projet créé.
@@ -320,7 +341,7 @@ https://<votre-projet>.vercel.app/api/sante
 ```
 
 Si `base` n'est pas `ok`, vérifier `DATABASE_URL` ; si `llm_backend` vaut `mock`, `LLM_API_KEY` manque.
-Tant que le front n'existe pas, la racine `/` renvoie 404 : c'est normal.
+La racine `https://<votre-projet>.vercel.app/` affiche l'application (service `web`).
 
 ### 7.5 Avec la CLI (optionnel, nécessite Node.js)
 
@@ -435,7 +456,7 @@ désactiver sans modifier `llm.py` (copie conforme) ; `llm_garde` en tient compt
 capvisite/
 ├─ CLAUDE.md                 consignes de conception (lues par Claude Code)
 ├─ README.md
-├─ vercel.json               en-tête noindex (Services Vercel quand le front existera)
+├─ vercel.json               Services Vercel (web, api) et réécritures
 ├─ pyproject.toml            dépendances (uv), point d'entrée Vercel, ruff, pytest
 ├─ requirements.txt          dépendances de l'application (lu par Vercel)
 ├─ .python-version           3.12
@@ -458,10 +479,20 @@ capvisite/
 │  ├─ load_ref.py            communes (API Géo), NAF rév. 2
 │  ├─ load_sirene.py         stock Sirene + géolocalisation Insee, filtré sur la zone
 │  └─ generate_crm.py        CRM simulé déterministe + manifeste des pièges
-└─ tests/                    67 tests sans réseau
+├─ tests/                    67 tests sans réseau
+└─ web/                      service Next.js (front)
+   ├─ app/
+   │  ├─ layout.tsx, page.tsx, globals.css
+   │  └─ components/          Chat, Carte (MapLibre), FeuilleDeRoute, FicheEntreprise, Pastilles
+   ├─ lib/                   types.ts (miroir des réponses de l'API), api.ts (fetch + SSE), format.ts
+   ├─ scripts/copier-maplibre.mjs   copie du worker MapLibre (postinstall)
+   └─ next.config.ts         relais /api en développement, en-tête noindex
 ```
 
-À venir : `app/` et `lib/` (Next.js), `api/routing/` (ORS, semaine, repli), `api/tools/{rag,scoring,geo,tournee,export}.py`,
+Écart avec l'arborescence de CLAUDE.md (§ 9) : le front est dans `web/` et non à la racine, car les Services Vercel
+demandent une racine par service.
+
+À venir : vue semaine (`SelecteurJour`), `api/routing/` (ORS, semaine, repli), `api/tools/{rag,scoring,geo,tournee,export}.py`,
 `scripts/{snap_points,generate_rag}.py`, `eval/`.
 
 ## 13. Dépannage
@@ -476,4 +507,5 @@ capvisite/
 | `permission denied for schema crm` dans une requête agent | comportement voulu | l'agent ne lit que `agent.*` |
 | `REVOKE set_config impossible` à l'exécution de `03_securite.sql` | Postgres managé sans superutilisateur | normal, le garde-fou applicatif s'applique |
 | `crm.comptes n'est pas vide` | CRM déjà généré | `generate_crm.py --remplacer` |
-| La racine `/` du site renvoie 404 | le front n'existe pas encore | utiliser `/api/*` en attendant |
+| La racine `/` renvoie `{"detail":"Not Found"}` | le projet Vercel est encore en préréglage FastAPI | *Settings → Build and Deployment → Framework Preset* : Services, puis redéployer |
+| Carte grise, erreur « Worker failed to load » | worker MapLibre absent de `web/public/maplibre/` | `npm --prefix web install` (relance le `postinstall`) |

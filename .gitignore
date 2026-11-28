@@ -8,9 +8,17 @@ __pycache__/
 .mypy_cache/
 node_modules/
 .next/
+web/public/maplibre/
+web/next-env.d.ts
+*.tsbuildinfo
 .vercel/
 data/sirene/
 data/cache/
 *.parquet
 eval/reports/
 .claude/settings.local.json
+
+# Ajouté par `vercel link` : tous les fichiers .env*, sauf le modèle sans secret
+.vercel
+.env*
+!.env.example
