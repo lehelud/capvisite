@@ -115,7 +115,7 @@ py -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python -m pip install pytest ruff uvicorn polars pyproj fastexcel
 Copy-Item .env.example .env.local      # puis renseigner les valeurs (voir § 6)
-.\.venv\Scripts\python -m pytest -q    # 73 tests, sans réseau ni base
+.\.venv\Scripts\python -m pytest -q    # 74 tests, sans réseau ni base
 ```
 
 ### Mise en route (macOS, Linux, avec uv)
@@ -479,7 +479,7 @@ capvisite/
 │  ├─ load_ref.py            communes (API Géo), NAF rév. 2
 │  ├─ load_sirene.py         stock Sirene + géolocalisation Insee, filtré sur la zone
 │  └─ generate_crm.py        CRM simulé déterministe + manifeste des pièges
-├─ tests/                    73 tests sans réseau
+├─ tests/                    74 tests sans réseau
 └─ web/                      service Next.js (front)
    ├─ app/
    │  ├─ layout.tsx, page.tsx, globals.css

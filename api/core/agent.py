@@ -86,6 +86,21 @@ def budget(intent: str) -> int:
     }.get(intent, config.LLM_BUDGET_TOKENS_AUTRE)
 
 
+def completer_effectifs_non_renseignes(texte: str, sortie: dict | None) -> str:
+    """Garantit que les comptes à effectif non renseigné sont NOMMÉS dans la réponse (CLAUDE.md § 3.5 : les signaler,
+    jamais les écarter en silence). Le modèle l'oublie parfois : on complète à partir du résultat de l'outil."""
+    if not sortie:
+        return texte
+    noms = sortie.get("effectif_non_renseigne") or []
+    total = (sortie.get("repartition_effectif") or {}).get("effectif_non_renseigne_a_verifier", len(noms))
+    bas = _sans_accents(texte)
+    manquants = [n for n in noms if _sans_accents(n) not in bas]
+    if not manquants:
+        return texte
+    suite = f" et {total - len(noms)} autre(s)" if isinstance(total, int) and total > len(noms) else ""
+    return f"{texte.rstrip()}\n\nEffectif non renseigné, à vérifier : {', '.join(manquants)}{suite}."
+
+
 @dataclass
 class Session:
     id_ca: str
@@ -130,6 +145,7 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
 
     texte = None
     derniere_sortie: dict | None = None
+    derniere_repartition: dict | None = None  # dernière recherche avec filtre d'effectif
     deja_appeles: set[str] = set()  # appels d'outil identiques (même nom, mêmes arguments) : jamais rejoués
     for etape in range(config.AGENT_MAX_ETAPES):
         if time.time() > echeance:
@@ -213,10 +229,13 @@ def run(session: Session, message: str, historique: list[dict] | None = None) ->
                 yield _evt("resultats", lignes=sortie["lignes"], count=sortie.get("count"))
             if not sortie.get("error"):
                 derniere_sortie = sortie
+                if sortie.get("repartition_effectif"):
+                    derniere_repartition = sortie
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": registry.pour_llm(sortie)})
 
     if not (texte or "").strip():
         # Étapes épuisées ou réponse vide du modèle : synthèse déterministe à partir du dernier résultat d'outil.
         texte = registry.synthese(derniere_sortie)
+    texte = completer_effectifs_non_renseignes(texte, derniere_repartition)
     yield _evt("reponse", texte=normaliser(texte).strip())
     yield fin()

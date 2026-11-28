@@ -142,6 +142,20 @@ def test_agent_ne_rejoue_pas_un_appel_identique_et_synthetise_si_reponse_vide(mo
     assert evts[-2]["type"] == "reponse" and evts[-2]["texte"].startswith("2 compte(s) trouvé(s) : A (VANNES)")
 
 
+def test_completer_effectifs_non_renseignes():
+    sortie = {
+        "effectif_non_renseigne": ["DLB", "TB QUIMPER"],
+        "repartition_effectif": {"dans_la_tranche_demandee": 4, "effectif_non_renseigne_a_verifier": 2},
+    }
+    # Cas observé en ligne : le modèle donne le décompte mais oublie les noms.
+    t = agent.completer_effectifs_non_renseignes("4 dans la tranche, 2 à vérifier.", sortie)
+    assert t.endswith("Effectif non renseigné, à vérifier : DLB, TB QUIMPER.")
+    # Déjà cités (casse et accents ignorés) : rien n'est ajouté.
+    deja = "4 dans la tranche ; à vérifier : dlb, Tb Quimper."
+    assert agent.completer_effectifs_non_renseignes(deja, sortie) == deja
+    assert agent.completer_effectifs_non_renseignes("x", None) == "x"
+
+
 def test_agent_sans_llm_si_fonction_non_disponible(monkeypatch):
     appels = script(monkeypatch, [])
     evts = list(agent.run(agent.Session("CA01", "s1"), "Prépare ma tournée de demain"))
