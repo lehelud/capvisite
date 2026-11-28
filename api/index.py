@@ -20,11 +20,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # racine du dépôt (imports api.*)
 
+from api.core import config  # noqa: E402, I001 — EN PREMIER : charge .env.local avant que llm.py lise LLM_*
+
 from fastapi import FastAPI, HTTPException, Request, Response  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from api.core import agent, config, db, llm, ratelimit, session  # noqa: E402
+from api.core import agent, db, llm, ratelimit, session  # noqa: E402
 from api.tools import portefeuille  # noqa: E402
 
 app = FastAPI(title="CapVisite", docs_url=None, redoc_url=None)

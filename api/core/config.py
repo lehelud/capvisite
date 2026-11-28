@@ -8,6 +8,29 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+
+def _charger_env_local() -> None:
+    """En local seulement : lit .env.local puis .env (KEY=VALUE) sans écraser les variables déjà définies.
+    Sur Vercel (variable VERCEL présente), les variables viennent du tableau de bord et ce fichier n'est pas lu.
+    Doit s'exécuter avant l'import de llm.py, qui lit LLM_* au chargement : api/index.py importe config en premier."""
+    if os.getenv("VERCEL"):
+        return
+    racine = Path(__file__).resolve().parents[2]
+    for nom in (".env.local", ".env"):
+        fichier = racine / nom
+        if not fichier.is_file():
+            continue
+        for ligne in fichier.read_text(encoding="utf-8").splitlines():
+            ligne = ligne.strip()
+            if not ligne or ligne.startswith("#") or "=" not in ligne:
+                continue
+            cle, valeur = ligne.split("=", 1)
+            os.environ.setdefault(cle.strip(), valeur.strip().strip('"').strip("'"))
+
+
+_charger_env_local()
 
 
 def _int(nom: str, defaut: str) -> int:
